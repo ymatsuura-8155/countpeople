@@ -1,0 +1,3113 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>部屋の人数カウント | 映像表示・混雑度表示切替</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23FEFCE8' stroke='%23FACC15' stroke-width='2'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='%23FACC15' stroke='%23EAB308' stroke-width='2'/%3E%3C/svg%3E">
+  <style>
+:root {
+  --bg-page: #FFFFFF;
+  --bg-subtle: #F8FAFC;
+  --bg-muted: #F1F5F9;
+  --border-color: #E2E8F0;
+  --border-strong: #CBD5E1;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --accent-yellow: #FACC15;
+  --accent-yellow-strong: #EAB308;
+  --accent-yellow-soft: #FEFCE8;
+  --accent-yellow-border: #FEF08A;
+
+  --error-bg: #FEF2F2;
+  --error-border: #FECACA;
+  --error-title: #991B1B;
+  --error-text: #B91C1C;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-pill: 9999px;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.05);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden],
+.hidden {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* プライバシー保護: 生ビデオ要素は常に非表示 */
+#video-source {
+  display: none !important;
+}
+
+.app-shell {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 32px 24px 56px;
+}
+
+/* Header */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 28px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background-color: var(--accent-yellow-soft);
+  border: 1.5px solid var(--accent-yellow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.brand-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  background-color: var(--accent-yellow);
+  border: 2px solid var(--accent-yellow-strong);
+}
+
+.app-title {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.app-subtitle {
+  margin: 2px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.header-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.status-badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #94A3B8;
+}
+
+.status-badge[data-status="running"],
+.status-badge[data-status="active"],
+.status-badge.is-running,
+.status-badge.is-active {
+  background-color: var(--accent-yellow-soft);
+  border-color: var(--accent-yellow);
+  color: var(--text-primary);
+}
+
+.status-badge[data-status="running"]::before,
+.status-badge[data-status="active"]::before,
+.status-badge.is-running::before,
+.status-badge.is-active::before {
+  background-color: var(--accent-yellow-strong);
+}
+
+.status-badge[data-status="loading"],
+.status-badge.is-loading {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.status-badge[data-status="error"],
+.status-badge.is-error {
+  background-color: var(--error-bg);
+  border-color: var(--error-border);
+  color: var(--error-title);
+}
+
+.status-badge[data-status="error"]::before,
+.status-badge.is-error::before {
+  background-color: var(--error-text);
+}
+
+.fps-indicator {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  min-width: 72px;
+  justify-content: center;
+}
+
+/* Error Banner */
+.error-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  margin-bottom: 24px;
+  border-radius: var(--radius-md);
+  background-color: var(--error-bg);
+  border: 1px solid var(--error-border);
+  color: var(--error-text);
+}
+
+.error-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--error-text);
+}
+
+.error-body {
+  min-width: 0;
+}
+
+.error-title {
+  margin: 0 0 2px;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--error-title);
+}
+
+.error-message {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--error-text);
+  line-height: 1.55;
+}
+
+/* Main Workspace */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 28px;
+  align-items: start;
+}
+
+/* Stage Section */
+.stage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.stage-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.output-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.stage-placeholder {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 32px;
+  background-color: var(--bg-subtle);
+  color: var(--text-secondary);
+}
+
+.placeholder-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  margin-bottom: 16px;
+  box-shadow: var(--shadow-xs);
+}
+
+.placeholder-title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.placeholder-desc {
+  margin: 0;
+  max-width: 380px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background-color: rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(4px);
+  z-index: 10;
+  padding: 24px;
+  text-align: center;
+}
+
+.spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--border-color);
+  border-top-color: var(--accent-yellow-strong);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-text {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.stage-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.legend-swatch {
+  width: 18px;
+  height: 12px;
+  border-radius: 3px;
+  display: inline-block;
+}
+
+.legend-swatch--person {
+  border: 2.5px solid var(--accent-yellow);
+  background-color: var(--accent-yellow-soft);
+}
+
+.legend-swatch--other {
+  border: 2px dashed var(--accent-yellow-strong);
+  background-color: transparent;
+}
+
+.privacy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+/* Side Panel */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.card {
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+  box-shadow: var(--shadow-xs);
+}
+
+/* Counter Card */
+.counter-card {
+  background-color: var(--bg-subtle);
+}
+
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.card-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.accent-pill {
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-yellow-soft);
+  border: 1px solid var(--accent-yellow);
+  color: var(--text-primary);
+}
+
+.person-count-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 0 18px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.person-count-value {
+  font-size: 4rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.person-count-unit {
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.other-count-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  font-size: 0.875rem;
+}
+
+.other-count-label {
+  color: var(--text-muted);
+}
+
+.other-count-metric {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+/* Controls Card */
+.control-primary {
+  margin-bottom: 18px;
+}
+
+.btn-primary {
+  width: 100%;
+  appearance: none;
+  border: 1.5px solid var(--accent-yellow-strong);
+  background-color: var(--accent-yellow);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  padding: 12px 18px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-yellow-strong);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-primary:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-primary.is-running,
+.btn-primary.is-active,
+.btn-primary[aria-pressed="true"],
+.btn-primary[data-active="true"] {
+  background-color: var(--bg-page);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.btn-primary.is-running:hover:not(:disabled),
+.btn-primary.is-active:hover:not(:disabled),
+.btn-primary[aria-pressed="true"]:hover:not(:disabled),
+.btn-primary[data-active="true"]:hover:not(:disabled) {
+  background-color: var(--bg-muted);
+}
+
+.control-divider {
+  height: 1px;
+  background-color: var(--border-color);
+  margin-bottom: 18px;
+}
+
+.control-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.control-row--toggle {
+  cursor: pointer;
+}
+
+.control-row--select {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.control-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.control-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.control-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+/* Toggle Switch */
+.switch-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-pill);
+  background-color: var(--border-strong);
+  border: 1px solid transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.switch-input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background-color: var(--bg-page);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+  transition: transform 0.18s ease;
+}
+
+.switch-input:checked {
+  background-color: var(--accent-yellow);
+  border-color: var(--accent-yellow-strong);
+}
+
+.switch-input:checked::after {
+  transform: translateX(20px);
+}
+
+.switch-input:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+/* Select Input */
+.select-input {
+  width: 100%;
+  padding: 9px 12px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.select-input:hover {
+  border-color: var(--border-strong);
+}
+
+.select-input:focus-visible {
+  outline: 2px solid var(--accent-yellow-strong);
+  outline-offset: 1px;
+  background-color: var(--bg-page);
+}
+
+/* Responsive */
+@media (max-width: 900px) {
+  .app-shell {
+    padding: 20px 16px 40px;
+  }
+
+  .app-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 14px;
+    padding-bottom: 18px;
+    margin-bottom: 20px;
+  }
+
+  .workspace {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .person-count-value {
+    font-size: 3.25rem;
+  }
+}
+
+/* === Mode Switcher & Crowd Mode Styles === */
+:root {
+  --level-idle-bg: #F1F5F9;
+  --level-idle-border: #CBD5E1;
+  --level-idle-text: #475569;
+  --level-idle-dot: #94A3B8;
+
+  --level-low-bg: #ECFDF5;
+  --level-low-border: #6EE7B7;
+  --level-low-text: #065F46;
+  --level-low-dot: #10B981;
+
+  --level-medium-bg: #FEFCE8;
+  --level-medium-border: #FACC15;
+  --level-medium-text: #854D0E;
+  --level-medium-dot: #EAB308;
+
+  --level-high-bg: #FEF2F2;
+  --level-high-border: #FCA5A5;
+  --level-high-text: #991B1B;
+  --level-high-dot: #EF4444;
+}
+
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.mode-switcher {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  gap: 4px;
+}
+
+.mode-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  padding: 7px 14px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mode-btn:hover:not([aria-pressed="true"]) {
+  color: var(--text-primary);
+  background-color: var(--bg-muted);
+}
+
+.mode-btn[aria-pressed="true"] {
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  border-color: var(--accent-yellow);
+  box-shadow: var(--shadow-xs);
+}
+
+.mode-btn:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+/* Crowd Mode Workspace */
+.crowd-workspace {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.hero-card {
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: 20px;
+  padding: 40px 32px 30px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 24px;
+}
+
+.crowd-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  border: 1.5px solid var(--level-idle-border);
+  background-color: var(--level-idle-bg);
+  color: var(--level-idle-text);
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.crowd-badge::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background-color: var(--level-idle-dot);
+  transition: background-color 0.2s ease;
+}
+
+.crowd-badge[data-level="low"] {
+  background-color: var(--level-low-bg);
+  border-color: var(--level-low-border);
+  color: var(--level-low-text);
+}
+
+.crowd-badge[data-level="low"]::before {
+  background-color: var(--level-low-dot);
+}
+
+.crowd-badge[data-level="medium"] {
+  background-color: var(--level-medium-bg);
+  border-color: var(--level-medium-border);
+  color: var(--level-medium-text);
+}
+
+.crowd-badge[data-level="medium"]::before {
+  background-color: var(--level-medium-dot);
+}
+
+.crowd-badge[data-level="high"] {
+  background-color: var(--level-high-bg);
+  border-color: var(--level-high-border);
+  color: var(--level-high-text);
+}
+
+.crowd-badge[data-level="high"]::before {
+  background-color: var(--level-high-dot);
+}
+
+.count-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.count-caption {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.count-display {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+}
+
+.count-number {
+  font-size: clamp(5.5rem, 15vw, 8.5rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.count-unit {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.meter-wrap {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.meter-segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  height: 12px;
+}
+
+.meter-seg {
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-muted);
+  border: 1px solid var(--border-color);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.meter-segments[data-level="low"] .meter-seg--low {
+  background-color: var(--level-low-dot);
+  border-color: var(--level-low-dot);
+}
+
+.meter-segments[data-level="medium"] .meter-seg--low,
+.meter-segments[data-level="medium"] .meter-seg--medium {
+  background-color: var(--accent-yellow);
+  border-color: var(--accent-yellow-strong);
+}
+
+.meter-segments[data-level="high"] .meter-seg--low,
+.meter-segments[data-level="high"] .meter-seg--medium,
+.meter-segments[data-level="high"] .meter-seg--high {
+  background-color: var(--level-high-dot);
+  border-color: var(--level-high-dot);
+}
+
+.meter-labels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.meter-labels span:nth-child(1) { text-align: left; }
+.meter-labels span:nth-child(2) { text-align: center; }
+.meter-labels span:nth-child(3) { text-align: right; }
+
+.loading-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.spinner--sm {
+  width: 16px;
+  height: 16px;
+  border-width: 2.5px;
+}
+
+.hero-actions {
+  width: 100%;
+  max-width: 340px;
+  padding-top: 4px;
+}
+
+.meta-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border-color);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-card {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.settings-summary {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.threshold-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.threshold-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+}
+
+.threshold-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dot--medium { background-color: var(--level-medium-dot); }
+.dot--high { background-color: var(--level-high-dot); }
+
+.threshold-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.threshold-input {
+  width: 64px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--text-primary);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+}
+
+.threshold-input:focus-visible {
+  outline: 2px solid var(--accent-yellow-strong);
+  outline-offset: 1px;
+  background-color: var(--bg-page);
+}
+
+.privacy-note {
+  margin: 0;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .header-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .hero-card {
+    padding: 28px 20px 24px;
+  }
+
+  .threshold-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .meta-footer {
+    justify-content: center;
+  }
+}
+  </style>
+</head>
+<body>
+  <!-- プライバシー保護のため生映像は常に完全非表示 -->
+  <video id="video-source" autoplay playsinline muted hidden></video>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="brand-dot"></span>
+        </div>
+        <div>
+          <h1 class="app-title">部屋の人数カウント</h1>
+          <p class="app-subtitle">ブラウザ内で完結するリアルタイム人物検出・顔ぼかし／混雑度表示</p>
+        </div>
+      </div>
+
+      <div class="header-right">
+        <div class="mode-switcher" role="group" aria-label="表示モード切替">
+          <button id="btn-mode-video" type="button" class="mode-btn" data-mode="video" aria-pressed="true">
+            映像表示
+          </button>
+          <button id="btn-mode-crowd" type="button" class="mode-btn" data-mode="crowd" aria-pressed="false">
+            混雑度表示（映像なし）
+          </button>
+        </div>
+
+        <div class="header-meta" aria-label="動作ステータス">
+          <span id="status-badge" class="status-badge" data-status="idle">待機中</span>
+          <span id="fps-indicator" class="fps-indicator">-- fps</span>
+        </div>
+      </div>
+    </header>
+
+    <section id="error-banner" class="error-banner" role="alert" aria-live="assertive" hidden>
+      <div class="error-icon" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="8" x2="12" y2="12"></line>
+          <line x1="12" y1="16" x2="12.01" y2="16"></line>
+        </svg>
+      </div>
+      <div class="error-body">
+        <h2 id="error-title" class="error-title">カメラを起動できませんでした</h2>
+        <p id="error-message" class="error-message">カメラの接続状態やブラウザの権限設定を確認してください。</p>
+      </div>
+    </section>
+
+    <!-- モード1: 映像表示モード（顔ぼかし＋黄色枠線合成Canvas） -->
+    <main id="view-video" class="workspace">
+      <section class="stage-section" aria-label="映像プレビュー">
+        <div class="stage-frame">
+          <canvas id="output-canvas" class="output-canvas" aria-label="人物検出と顔ぼかしを適用したプレビュー映像"></canvas>
+
+          <div id="stage-placeholder" class="stage-placeholder">
+            <div class="placeholder-icon" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+            </div>
+            <p class="placeholder-title">カメラは停止中です</p>
+            <p class="placeholder-desc">「カメラを開始」を押すと、顔ぼかしと検出枠を合成した映像が表示されます。</p>
+          </div>
+
+          <div id="loading-overlay" class="loading-overlay" role="status" aria-live="polite" hidden>
+            <div class="spinner" aria-hidden="true"></div>
+            <p id="loading-text" class="loading-text">AIモデルを読み込んでいます...</p>
+          </div>
+        </div>
+
+        <div class="stage-footer">
+          <div class="legend" aria-label="検出枠の凡例">
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--person" aria-hidden="true"></span>
+              人物（カウント対象）
+            </span>
+            <span class="legend-item">
+              <span class="legend-swatch legend-swatch--other" aria-hidden="true"></span>
+              人物以外の物体
+            </span>
+          </div>
+          <span class="privacy-chip">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            完全ローカル処理（外部送信なし）
+          </span>
+        </div>
+      </section>
+
+      <aside class="side-panel" aria-label="カウント結果と操作パネル">
+        <section class="card counter-card" aria-live="polite">
+          <div class="card-header">
+            <span class="card-label">現在の検出人数</span>
+            <span class="accent-pill">リアルタイム</span>
+          </div>
+          <div class="person-count-row">
+            <span id="person-count" class="person-count-value">0</span>
+            <span class="person-count-unit">人</span>
+          </div>
+          <div class="other-count-row">
+            <span class="other-count-label">人物以外の検出物体</span>
+            <span class="other-count-metric"><span id="other-count">0</span> 件</span>
+          </div>
+        </section>
+
+        <section class="card controls-card">
+          <div class="control-primary">
+            <button id="btn-toggle-camera" type="button" class="btn-primary">
+              カメラを開始
+            </button>
+          </div>
+
+          <div class="control-divider" aria-hidden="true"></div>
+
+          <div class="control-list">
+            <label class="control-row control-row--toggle" for="toggle-blur">
+              <span class="control-text">
+                <span class="control-title">顔ぼかし</span>
+                <span class="control-hint">検出した顔にプライバシー保護を適用</span>
+              </span>
+              <input id="toggle-blur" class="switch-input" type="checkbox" checked>
+            </label>
+
+            <div class="control-row control-row--select">
+              <label class="control-title" for="select-blur-mode">ぼかし方式</label>
+              <select id="select-blur-mode" class="select-input">
+                <option value="mosaic">モザイク</option>
+                <option value="gaussian">ガウスぼかし</option>
+              </select>
+            </div>
+
+            <label class="control-row control-row--toggle" for="toggle-other-objects">
+              <span class="control-text">
+                <span class="control-title">人物以外の物体枠</span>
+                <span class="control-hint">椅子やPCなどの検出枠を破線で表示</span>
+              </span>
+              <input id="toggle-other-objects" class="switch-input" type="checkbox" checked>
+            </label>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <!-- モード2: 混雑度表示モード（映像なし・人数のみ表示） -->
+    <section id="view-crowd" class="crowd-workspace hidden" aria-label="部屋の混雑状況表示" hidden>
+      <div class="hero-card" aria-live="polite">
+        <div id="crowd-badge" class="crowd-badge" data-level="idle">計測停止中</div>
+
+        <div class="count-block">
+          <span class="count-caption">現在の人数</span>
+          <div class="count-display">
+            <span id="crowd-person-count" class="count-number">0</span>
+            <span class="count-unit">人</span>
+          </div>
+        </div>
+
+        <div class="meter-wrap" aria-hidden="true">
+          <div id="crowd-meter" class="meter-segments" data-level="idle">
+            <span class="meter-seg meter-seg--low"></span>
+            <span class="meter-seg meter-seg--medium"></span>
+            <span class="meter-seg meter-seg--high"></span>
+          </div>
+          <div class="meter-labels">
+            <span>空いています</span>
+            <span>やや混雑</span>
+            <span>混雑しています</span>
+          </div>
+        </div>
+
+        <div id="crowd-loading-row" class="loading-row" role="status" hidden>
+          <span class="spinner spinner--sm" aria-hidden="true"></span>
+          <span id="crowd-loading-text">AIモデルを読み込んでいます...</span>
+        </div>
+
+        <div class="hero-actions">
+          <button id="btn-toggle-camera-crowd" type="button" class="btn-primary" aria-pressed="false" data-active="false">
+            計測を開始
+          </button>
+        </div>
+
+        <div class="meta-footer">
+          <span class="meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            最終更新: <strong id="last-updated">--:--:--</strong>
+          </span>
+          <span class="meta-item">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+            </svg>
+            映像非表示・完全ローカル処理
+          </span>
+        </div>
+      </div>
+
+      <section class="settings-card" aria-label="混雑度のしきい値設定">
+        <div class="settings-header">
+          <h2 class="settings-title">混雑度のしきい値設定</h2>
+          <span id="threshold-summary" class="settings-summary">0〜2人: 空いています / 3〜5人: やや混雑 / 6人以上: 混雑しています</span>
+        </div>
+
+        <div class="threshold-grid">
+          <label class="threshold-field" for="threshold-medium">
+            <span class="threshold-label">
+              <span class="dot dot--medium" aria-hidden="true"></span>
+              「やや混雑」開始
+            </span>
+            <span class="threshold-input-wrap">
+              <input id="threshold-medium" class="threshold-input" type="number" min="1" max="50" step="1" value="3">
+              人〜
+            </span>
+          </label>
+
+          <label class="threshold-field" for="threshold-high">
+            <span class="threshold-label">
+              <span class="dot dot--high" aria-hidden="true"></span>
+              「混雑」開始
+            </span>
+            <span class="threshold-input-wrap">
+              <input id="threshold-high" class="threshold-input" type="number" min="2" max="100" step="1" value="6">
+              人〜
+            </span>
+          </label>
+        </div>
+      </section>
+
+      <p class="privacy-note">
+        混雑度表示モード中は映像プレビューと顔検出を停止し、端末内の人数カウントのみを表示します（外部送信なし）。
+      </p>
+    </section>
+  </div>
+
+  <script type="module">
+import {
+  FilesetResolver,
+  ObjectDetector,
+  FaceDetector,
+} from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm';
+
+// ============================================================================
+
+// 1. カメラ管理 (camera.js)
+
+// ============================================================================
+
+/**
+ * カメラ映像の取得・停止・エラー整形を担当するモジュール
+ */
+
+const DEFAULT_VIDEO_CONSTRAINTS = {
+  width: { ideal: 960, max: 1280 },
+  height: { ideal: 540, max: 720 },
+  frameRate: { ideal: 30, max: 30 },
+  facingMode: 'user',
+};
+
+/**
+ * 名前付きエラーを生成するヘルパー
+ * @param {string} name
+ * @param {string} message
+ * @returns {Error}
+ */
+function createNamedError(name, message) {
+  const error = new Error(message);
+  error.name = name;
+  return error;
+}
+
+/**
+ * video 要素のメタデータ読み込み完了を待機する
+ * @param {HTMLVideoElement} videoEl
+ * @returns {Promise<void>}
+ */
+function waitForVideoMetadata(videoEl) {
+  if (videoEl.readyState >= HTMLMediaElement.HAVE_METADATA && videoEl.videoWidth > 0) {
+    return Promise.resolve();
+  }
+
+  return new Promise((resolve, reject) => {
+    const onLoadedMetadata = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(createNamedError('VideoLoadError', 'カメラ映像のメタデータ読み込みに失敗しました。'));
+    };
+    const cleanup = () => {
+      videoEl.removeEventListener('loadedmetadata', onLoadedMetadata);
+      videoEl.removeEventListener('error', onError);
+    };
+
+    videoEl.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+    videoEl.addEventListener('error', onError, { once: true });
+  });
+}
+
+/**
+ * カメラ映像を取得して video 要素へ接続し、再生開始まで待機する
+ * @param {HTMLVideoElement} videoEl
+ * @param {MediaStreamConstraints} [constraints]
+ * @returns {Promise<MediaStream>}
+ */
+async function startCamera(videoEl, constraints) {
+  if (!videoEl) {
+    throw createNamedError('InvalidArgumentError', 'video 要素が見つかりません。');
+  }
+
+  if (!window.isSecureContext) {
+    throw createNamedError(
+      'SecurityError',
+      'カメラを使用するには HTTPS または localhost 環境で開く必要があります。'
+    );
+  }
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+    throw createNamedError(
+      'NotSupportedError',
+      'このブラウザはカメラ映像の取得（getUserMedia）に対応していません。'
+    );
+  }
+
+  const mediaConstraints = constraints ?? {
+    video: DEFAULT_VIDEO_CONSTRAINTS,
+    audio: false,
+  };
+
+  const stream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+
+  try {
+    videoEl.srcObject = stream;
+    await waitForVideoMetadata(videoEl);
+    await videoEl.play();
+    return stream;
+  } catch (err) {
+    stopCamera(stream, videoEl);
+    throw err;
+  }
+}
+
+/**
+ * カメラのすべてのメディアトラックを停止し、video 要素から切り離す
+ * @param {MediaStream | null | undefined} stream
+ * @param {HTMLVideoElement | null | undefined} videoEl
+ */
+function stopCamera(stream, videoEl) {
+  if (stream && typeof stream.getTracks === 'function') {
+    for (const track of stream.getTracks()) {
+      try {
+        track.stop();
+      } catch {
+        // 既に停止済みのトラック等は無視
+      }
+    }
+  }
+
+  if (videoEl) {
+    const attachedStream = videoEl.srcObject;
+    if (
+      attachedStream &&
+      attachedStream !== stream &&
+      typeof attachedStream.getTracks === 'function'
+    ) {
+      for (const track of attachedStream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // 無視
+        }
+      }
+    }
+    try {
+      videoEl.pause();
+    } catch {
+      // 無視
+    }
+    videoEl.srcObject = null;
+  }
+}
+
+/**
+ * カメラ取得時のエラーを日本語のタイトルと対処法メッセージに変換する
+ * @param {unknown} err
+ * @returns {{ title: string, message: string }}
+ */
+function formatCameraError(err) {
+  const name = err && typeof err === 'object' && 'name' in err ? String(err.name) : '';
+  const detail = err && typeof err === 'object' && 'message' in err ? String(err.message) : '';
+
+  if (name === 'SecurityError' || !window.isSecureContext) {
+    return {
+      title: '安全な接続（HTTPS / localhost）が必要です',
+      message:
+        'ブラウザのセキュリティ制限により、カメラは HTTPS または localhost 環境でのみ利用できます。ローカルサーバー（例: python3 -m http.server 8000）を起動し、http://localhost:8000 からアクセスしてください。',
+    };
+  }
+
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+      return {
+        title: 'カメラへのアクセスが拒否されました',
+        message:
+          'ブラウザのアドレスバー付近にあるカメラアイコンやサイト設定から、このページのカメラ権限を「許可」に変更して再度お試しください。',
+      };
+
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+      return {
+        title: '利用可能なカメラが見つかりません',
+        message:
+          'Webカメラが正しく接続されているか、OS のプライバシー設定でブラウザのカメラ利用が有効になっているか確認してください。',
+      };
+
+    case 'NotReadableError':
+    case 'TrackStartError':
+      return {
+        title: 'カメラを起動できませんでした',
+        message:
+          '他のアプリ（ビデオ会議ツール等）や別タブがカメラを使用している可能性があります。他のアプリを終了してから再度お試しください。',
+      };
+
+    case 'OverconstrainedError':
+    case 'ConstraintNotSatisfiedError':
+      return {
+        title: 'カメラの解像度設定に対応していません',
+        message:
+          '接続されているカメラが指定された解像度またはフレームレートに対応していません。別のカメラを選択するか、カメラ設定をご確認ください。',
+      };
+
+    case 'NotSupportedError':
+      return {
+        title: 'お使いのブラウザはカメラ機能に対応していません',
+        message:
+          '最新版の Chrome、Edge、Safari、または Firefox などのモダンブラウザで開いてください。',
+      };
+
+    case 'AbortError':
+      return {
+        title: 'カメラの起動が中断されました',
+        message: 'カメラの初期化が途中で中断されました。もう一度「カメラを開始」を押してください。',
+      };
+
+    default:
+      return {
+        title: 'カメラの起動に失敗しました',
+        message: detail
+          ? `予期しないエラーが発生しました（${detail}）。ページを再読み込みして再度お試しください。`
+          : '予期しないエラーが発生しました。ページを再読み込みして再度お試しください。',
+      };
+  }
+}
+
+// ============================================================================
+
+// 2. AI推論エンジン (detector.js)
+
+// ============================================================================
+
+const WASM_ROOT = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm';
+const OBJECT_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
+const FACE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+
+const OBJECT_SCORE_THRESHOLD = 0.4;
+const OBJECT_MAX_RESULTS = 20;
+const FACE_MIN_CONFIDENCE = 0.3;
+
+let objectDetector = null;
+let faceDetector = null;
+let activeDelegate = null;
+let initPromise = null;
+let lastObjectTimestampMs = -1;
+let lastFaceTimestampMs = -1;
+
+/**
+ * 単調増加を保証するタイムスタンプを算出する。
+ * @param {number} timestampMs
+ * @param {number} lastTimestampMs
+ * @returns {number}
+ */
+function nextMonotonicTimestamp(timestampMs, lastTimestampMs) {
+  const rawTimestamp = Number.isFinite(timestampMs)
+    ? Math.floor(timestampMs)
+    : Math.floor(performance.now());
+  return rawTimestamp <= lastTimestampMs ? lastTimestampMs + 1 : rawTimestamp;
+}
+
+/**
+ * 座標を映像サイズ内にクランプする。
+ * @param {{ originX: number, originY: number, width: number, height: number }} bbox
+ * @param {number} videoWidth
+ * @param {number} videoHeight
+ * @returns {{ x: number, y: number, width: number, height: number } | null}
+ */
+function clampBoundingBox(bbox, videoWidth, videoHeight) {
+  if (!bbox) return null;
+
+  const x1 = Math.max(0, Math.min(videoWidth, bbox.originX));
+  const y1 = Math.max(0, Math.min(videoHeight, bbox.originY));
+  const x2 = Math.max(0, Math.min(videoWidth, bbox.originX + bbox.width));
+  const y2 = Math.max(0, Math.min(videoHeight, bbox.originY + bbox.height));
+
+  const width = x2 - x1;
+  const height = y2 - y1;
+  if (width <= 0 || height <= 0) return null;
+
+  return { x: x1, y: y1, width, height };
+}
+
+/**
+ * 指定デリゲート（GPU または CPU）で2つの検出器を生成する。
+ * 途中で失敗した場合は作成済みのインスタンスを解放する。
+ * @param {any} visionFileset
+ * @param {'GPU' | 'CPU'} delegate
+ */
+async function createDetectorsWithDelegate(visionFileset, delegate) {
+  let objDet = null;
+  let faceDet = null;
+
+  try {
+    objDet = await ObjectDetector.createFromOptions(visionFileset, {
+      baseOptions: {
+        modelAssetPath: OBJECT_MODEL_URL,
+        delegate,
+      },
+      runningMode: 'VIDEO',
+      scoreThreshold: OBJECT_SCORE_THRESHOLD,
+      maxResults: OBJECT_MAX_RESULTS,
+    });
+
+    faceDet = await FaceDetector.createFromOptions(visionFileset, {
+      baseOptions: {
+        modelAssetPath: FACE_MODEL_URL,
+        delegate,
+      },
+      runningMode: 'VIDEO',
+      minDetectionConfidence: FACE_MIN_CONFIDENCE,
+    });
+
+    return { objDet, faceDet };
+  } catch (err) {
+    try {
+      objDet?.close();
+    } catch {
+      // クリーンアップ時の例外は無視
+    }
+    try {
+      faceDet?.close();
+    } catch {
+      // クリーンアップ時の例外は無視
+    }
+    throw err;
+  }
+}
+
+/**
+ * ObjectDetector と FaceDetector を初期化する。
+ * 既に初期化済みの場合は再初期化せず現在のデリゲート情報を返す。
+ * @param {(statusText: string) => void} [onStatusChange]
+ * @returns {Promise<{ delegate: 'GPU' | 'CPU' }>}
+ */
+async function initDetectors(onStatusChange) {
+  if (objectDetector && faceDetector && activeDelegate) {
+    return { delegate: activeDelegate };
+  }
+
+  if (initPromise) {
+    return initPromise;
+  }
+
+  const notify = (msg) => {
+    if (typeof onStatusChange === 'function') {
+      onStatusChange(msg);
+    }
+  };
+
+  initPromise = (async () => {
+    try {
+      notify('推論ランタイムを読み込んでいます...');
+      const visionFileset = await FilesetResolver.forVisionTasks(WASM_ROOT);
+
+      notify('検出モデルを初期化しています（GPU）...');
+      try {
+        const created = await createDetectorsWithDelegate(visionFileset, 'GPU');
+        objectDetector = created.objDet;
+        faceDetector = created.faceDet;
+        activeDelegate = 'GPU';
+      } catch (gpuError) {
+        console.warn('[detector] GPU初期化に失敗したためCPUへフォールバックします:', gpuError);
+        notify('CPUモードで検出モデルを初期化しています...');
+        const created = await createDetectorsWithDelegate(visionFileset, 'CPU');
+        objectDetector = created.objDet;
+        faceDetector = created.faceDet;
+        activeDelegate = 'CPU';
+      }
+
+      lastObjectTimestampMs = -1;
+      lastFaceTimestampMs = -1;
+      notify(`モデルの準備が完了しました（${activeDelegate}）`);
+      return { delegate: activeDelegate };
+    } finally {
+      initPromise = null;
+    }
+  })();
+
+  return initPromise;
+}
+
+/**
+ * 1フレーム分の物体検出（人物・その他物体）を実行する。
+ * @param {HTMLVideoElement} video
+ * @param {number} timestampMs
+ * @returns {{
+ *   people: Array<{ x: number, y: number, width: number, height: number, score: number, label: string }>,
+ *   otherObjects: Array<{ x: number, y: number, width: number, height: number, score: number, label: string }>
+ * }}
+ */
+function detectObjects(video, timestampMs) {
+  const emptyResult = { people: [], otherObjects: [] };
+
+  if (
+    !objectDetector ||
+    !video ||
+    video.readyState < 2 ||
+    video.videoWidth <= 0 ||
+    video.videoHeight <= 0
+  ) {
+    return emptyResult;
+  }
+
+  const safeTimestamp = nextMonotonicTimestamp(timestampMs, lastObjectTimestampMs);
+  lastObjectTimestampMs = safeTimestamp;
+
+  const videoWidth = video.videoWidth;
+  const videoHeight = video.videoHeight;
+
+  const objectResult = objectDetector.detectForVideo(video, safeTimestamp);
+
+  const people = [];
+  const otherObjects = [];
+
+  for (const detection of objectResult?.detections ?? []) {
+    const clamped = clampBoundingBox(detection.boundingBox, videoWidth, videoHeight);
+    if (!clamped) continue;
+
+    const topCategory = detection.categories?.[0];
+    const label = topCategory?.categoryName || topCategory?.displayName || 'object';
+    const score = typeof topCategory?.score === 'number' ? topCategory.score : 0;
+
+    const box = {
+      ...clamped,
+      score,
+      label,
+    };
+
+    if (label.toLowerCase() === 'person') {
+      people.push(box);
+    } else {
+      otherObjects.push(box);
+    }
+  }
+
+  return { people, otherObjects };
+}
+
+/**
+ * 1フレーム分の顔検出（BlazeFace）を実行する。
+ * 物体検出とは独立したタイムスタンプガードを持つため毎フレーム呼び出し可能。
+ * @param {HTMLVideoElement} video
+ * @param {number} timestampMs
+ * @returns {Array<{ x: number, y: number, width: number, height: number, score: number }>}
+ */
+function detectFaces(video, timestampMs) {
+  if (
+    !faceDetector ||
+    !video ||
+    video.readyState < 2 ||
+    video.videoWidth <= 0 ||
+    video.videoHeight <= 0
+  ) {
+    return [];
+  }
+
+  const safeTimestamp = nextMonotonicTimestamp(timestampMs, lastFaceTimestampMs);
+  lastFaceTimestampMs = safeTimestamp;
+
+  const videoWidth = video.videoWidth;
+  const videoHeight = video.videoHeight;
+
+  const faceResult = faceDetector.detectForVideo(video, safeTimestamp);
+
+  const faces = [];
+  for (const detection of faceResult?.detections ?? []) {
+    const clamped = clampBoundingBox(detection.boundingBox, videoWidth, videoHeight);
+    if (!clamped) continue;
+
+    const score =
+      typeof detection.categories?.[0]?.score === 'number'
+        ? detection.categories[0].score
+        : 0;
+
+    faces.push({
+      ...clamped,
+      score,
+    });
+  }
+
+  return faces;
+}
+
+/**
+ * 1フレーム分の物体検出（人物・その他物体）と顔検出をまとめて実行する（後方互換用）。
+ * @param {HTMLVideoElement} video
+ * @param {number} timestampMs
+ * @returns {{
+ *   people: Array<{ x: number, y: number, width: number, height: number, score: number, label: string }>,
+ *   otherObjects: Array<{ x: number, y: number, width: number, height: number, score: number, label: string }>,
+ *   faces: Array<{ x: number, y: number, width: number, height: number, score: number }>
+ * }}
+ */
+function detectFrame(video, timestampMs) {
+  const { people, otherObjects } = detectObjects(video, timestampMs);
+  const faces = detectFaces(video, timestampMs);
+  return { people, otherObjects, faces };
+}
+
+/**
+ * 初期化済みの検出器リソースを解放する。
+ */
+function disposeDetectors() {
+  try {
+    objectDetector?.close();
+  } catch {
+    // 解放時の例外は無視
+  }
+  try {
+    faceDetector?.close();
+  } catch {
+    // 解放時の例外は無視
+  }
+
+  objectDetector = null;
+  faceDetector = null;
+  activeDelegate = null;
+  initPromise = null;
+  lastObjectTimestampMs = -1;
+  lastFaceTimestampMs = -1;
+}
+
+// ============================================================================
+
+// 3. Canvas描画・顔ぼかしエンジン (renderer.js)
+
+// ============================================================================
+
+const PERSON_STROKE_COLOR = '#FACC15';
+const PERSON_LABEL_BG = '#FACC15';
+const PERSON_LABEL_TEXT = '#111827';
+
+const OTHER_STROKE_COLOR = '#FDE047';
+const OTHER_LABEL_BG = 'rgba(253, 224, 71, 0.88)';
+const OTHER_LABEL_TEXT = '#1E293B';
+
+const FACE_PADDING_X_RATIO = 0.35;
+const FACE_PADDING_Y_RATIO = 0.38;
+const FACE_HOLD_MS = 300;
+const FACE_HOLD_EXTRA_PAD_RATIO = 0.08;
+const MOTION_LEAD_FACTOR = 0.65;
+const FALLBACK_HEAD_HEIGHT_RATIO = 0.32;
+const FALLBACK_HEAD_WIDTH_RATIO = 0.7;
+const GAUSSIAN_BLUR_PX = 18;
+const GAUSSIAN_CROP_PADDING = 24;
+
+let offscreenCanvas = null;
+let offscreenCtx = null;
+let blurCanvas = null;
+let blurCtx = null;
+let cachedFilterSupport = null;
+
+/** @type {Array<{ x: number, y: number, width: number, height: number, vx: number, vy: number, lastSeenAt: number }>} */
+let trackedFaces = [];
+let lastTrackedCanvasW = 0;
+let lastTrackedCanvasH = 0;
+
+/**
+ * 顔ぼかしのトラッキング履歴（残像ホールド・移動予測用）をリセットする。
+ * カメラ停止時や切り替え時に呼び出す。
+ */
+function resetBlurTracking() {
+  trackedFaces = [];
+  lastTrackedCanvasW = 0;
+  lastTrackedCanvasH = 0;
+}
+
+/**
+ * 再利用可能なオフスクリーンキャンバスを取得する。
+ * @param {'mosaic' | 'blur'} kind
+ */
+function getOffscreen(kind) {
+  if (kind === 'mosaic') {
+    if (!offscreenCanvas) {
+      offscreenCanvas = document.createElement('canvas');
+      offscreenCtx = offscreenCanvas.getContext('2d');
+    }
+    return { canvas: offscreenCanvas, ctx: offscreenCtx };
+  }
+
+  if (!blurCanvas) {
+    blurCanvas = document.createElement('canvas');
+    blurCtx = blurCanvas.getContext('2d');
+  }
+  return { canvas: blurCanvas, ctx: blurCtx };
+}
+
+/**
+ * CanvasRenderingContext2D.filter が利用可能か判定する。
+ * @param {CanvasRenderingContext2D} ctx
+ * @returns {boolean}
+ */
+function supportsCanvasFilter(ctx) {
+  if (cachedFilterSupport !== null) {
+    return cachedFilterSupport;
+  }
+
+  try {
+    if (!('filter' in ctx)) {
+      cachedFilterSupport = false;
+      return false;
+    }
+    const prev = ctx.filter;
+    ctx.filter = 'blur(4px)';
+    const supported = ctx.filter === 'blur(4px)';
+    ctx.filter = prev || 'none';
+    cachedFilterSupport = supported;
+    return supported;
+  } catch {
+    cachedFilterSupport = false;
+    return false;
+  }
+}
+
+/**
+ * ビデオ座標系の矩形をキャンバス座標系へスケーリング＆クランプする。
+ */
+function scaleBox(box, scaleX, scaleY, canvasWidth, canvasHeight) {
+  const x1 = Math.max(0, Math.min(canvasWidth, box.x * scaleX));
+  const y1 = Math.max(0, Math.min(canvasHeight, box.y * scaleY));
+  const x2 = Math.max(0, Math.min(canvasWidth, (box.x + box.width) * scaleX));
+  const y2 = Math.max(0, Math.min(canvasHeight, (box.y + box.height) * scaleY));
+
+  const width = x2 - x1;
+  const height = y2 - y1;
+  if (width <= 0 || height <= 0) return null;
+
+  return { x: x1, y: y1, width, height };
+}
+
+/**
+ * 矩形をキャンバスサイズ内にクランプする。
+ */
+function clampRect(x1, y1, x2, y2, canvasWidth, canvasHeight) {
+  const cx1 = Math.max(0, Math.min(canvasWidth, x1));
+  const cy1 = Math.max(0, Math.min(canvasHeight, y1));
+  const cx2 = Math.max(0, Math.min(canvasWidth, x2));
+  const cy2 = Math.max(0, Math.min(canvasHeight, y2));
+
+  const width = cx2 - cx1;
+  const height = cy2 - cy1;
+  if (width <= 0 || height <= 0) return null;
+
+  return { x: cx1, y: cy1, width, height };
+}
+
+/**
+ * 矩形を指定割合（水平・垂直）で上下左右に拡張し、キャンバス内にクランプする。
+ */
+function expandBox(box, ratioX, ratioY, canvasWidth, canvasHeight) {
+  const padX = box.width * ratioX;
+  const padY = box.height * ratioY;
+
+  return clampRect(
+    box.x - padX,
+    box.y - padY,
+    box.x + box.width + padX,
+    box.y + box.height + padY,
+    canvasWidth,
+    canvasHeight
+  );
+}
+
+/**
+ * 検出された顔領域の履歴を更新し、移動方向マージン付与＋短時間ホールド（約300ms）を適用する。
+ */
+function updateAndCollectFaceBlurRegions(scaledFaces, nowMs, canvasWidth, canvasHeight) {
+  if (canvasWidth !== lastTrackedCanvasW || canvasHeight !== lastTrackedCanvasH) {
+    trackedFaces = [];
+    lastTrackedCanvasW = canvasWidth;
+    lastTrackedCanvasH = canvasHeight;
+  }
+
+  // 期限切れの履歴を除外
+  const prevEntries = trackedFaces.filter((entry) => nowMs - entry.lastSeenAt <= FACE_HOLD_MS);
+  const matchedPrevIndices = new Set();
+  const nextTracked = [];
+  const outputRegions = [];
+
+  for (const face of scaledFaces) {
+    const expanded = expandBox(
+      face,
+      FACE_PADDING_X_RATIO,
+      FACE_PADDING_Y_RATIO,
+      canvasWidth,
+      canvasHeight
+    );
+    if (!expanded) continue;
+
+    const currCx = expanded.x + expanded.width * 0.5;
+    const currCy = expanded.y + expanded.height * 0.5;
+    const matchLimit = Math.max(expanded.width, expanded.height) * 1.5;
+
+    let bestIdx = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < prevEntries.length; i++) {
+      if (matchedPrevIndices.has(i)) continue;
+      const prev = prevEntries[i];
+      const prevCx = prev.x + prev.width * 0.5;
+      const prevCy = prev.y + prev.height * 0.5;
+      const dist = Math.hypot(currCx - prevCx, currCy - prevCy);
+      if (dist <= matchLimit && dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+
+    let vx = 0;
+    let vy = 0;
+    let renderRegion = expanded;
+
+    if (bestIdx !== -1) {
+      matchedPrevIndices.add(bestIdx);
+      const prev = prevEntries[bestIdx];
+      const dt = Math.max(1, nowMs - prev.lastSeenAt);
+      const dx = currCx - (prev.x + prev.width * 0.5);
+      const dy = currCy - (prev.y + prev.height * 0.5);
+
+      const instVx = dx / dt;
+      const instVy = dy / dt;
+      vx = prev.vx * 0.4 + instVx * 0.6;
+      vy = prev.vy * 0.4 + instVy * 0.6;
+
+      // 高速移動時は移動方向へ先読みマージンを拡張し、直前位置との隙間による露出を防ぐ
+      const leadX = Math.max(
+        -expanded.width * 0.35,
+        Math.min(expanded.width * 0.35, dx * MOTION_LEAD_FACTOR)
+      );
+      const leadY = Math.max(
+        -expanded.height * 0.35,
+        Math.min(expanded.height * 0.35, dy * MOTION_LEAD_FACTOR)
+      );
+
+      const x1 = Math.min(expanded.x, expanded.x + leadX);
+      const y1 = Math.min(expanded.y, expanded.y + leadY);
+      const x2 = Math.max(expanded.x + expanded.width, expanded.x + expanded.width + leadX);
+      const y2 = Math.max(expanded.y + expanded.height, expanded.y + expanded.height + leadY);
+
+      renderRegion = clampRect(x1, y1, x2, y2, canvasWidth, canvasHeight) || expanded;
+    }
+
+    nextTracked.push({
+      x: expanded.x,
+      y: expanded.y,
+      width: expanded.width,
+      height: expanded.height,
+      vx,
+      vy,
+      lastSeenAt: nowMs,
+    });
+    outputRegions.push(renderRegion);
+  }
+
+  // 一時的に未検出となった顔領域を約300ms間ホールド（軽い速度外挿＋余白拡張）
+  for (let i = 0; i < prevEntries.length; i++) {
+    if (matchedPrevIndices.has(i)) continue;
+    const prev = prevEntries[i];
+    const ageMs = nowMs - prev.lastSeenAt;
+    if (ageMs > FACE_HOLD_MS) continue;
+
+    const predictDt = Math.min(ageMs, 120);
+    const shiftX = Math.max(
+      -prev.width * 0.35,
+      Math.min(prev.width * 0.35, prev.vx * predictDt * 0.5)
+    );
+    const shiftY = Math.max(
+      -prev.height * 0.35,
+      Math.min(prev.height * 0.35, prev.vy * predictDt * 0.5)
+    );
+
+    const shifted = {
+      x: prev.x + shiftX,
+      y: prev.y + shiftY,
+      width: prev.width,
+      height: prev.height,
+    };
+    const heldRegion = expandBox(
+      shifted,
+      FACE_HOLD_EXTRA_PAD_RATIO,
+      FACE_HOLD_EXTRA_PAD_RATIO,
+      canvasWidth,
+      canvasHeight
+    );
+
+    if (heldRegion) {
+      outputRegions.push(heldRegion);
+    }
+    nextTracked.push(prev);
+  }
+
+  trackedFaces = nextTracked;
+  return outputRegions;
+}
+
+/**
+ * 2つの矩形の交差面積を計算する。
+ */
+function intersectionArea(a, b) {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.width, b.x + b.width);
+  const y2 = Math.min(a.y + a.height, b.y + b.height);
+  if (x2 <= x1 || y2 <= y1) return 0;
+  return (x2 - x1) * (y2 - y1);
+}
+
+/**
+ * 角丸矩形パスを作成する。
+ */
+function traceRoundedRect(ctx, x, y, width, height, radius) {
+  const r = Math.max(0, Math.min(radius, width / 2, height / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + width - r, y);
+  ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+  ctx.lineTo(x + width, y + height - r);
+  ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  ctx.lineTo(x + r, y + height);
+  ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+/**
+ * 指定領域にモザイクぼかしを適用する。
+ */
+function applyMosaicBlur(ctx, region) {
+  const { canvas: tmpCanvas, ctx: tmpCtx } = getOffscreen('mosaic');
+  if (!tmpCtx) return;
+
+  const minSide = Math.min(region.width, region.height);
+  const blockSize = Math.max(8, Math.min(24, Math.round(minSide / 7)));
+  const tinyW = Math.max(2, Math.round(region.width / blockSize));
+  const tinyH = Math.max(2, Math.round(region.height / blockSize));
+
+  tmpCanvas.width = tinyW;
+  tmpCanvas.height = tinyH;
+
+  tmpCtx.imageSmoothingEnabled = true;
+  tmpCtx.drawImage(
+    ctx.canvas,
+    region.x,
+    region.y,
+    region.width,
+    region.height,
+    0,
+    0,
+    tinyW,
+    tinyH
+  );
+
+  ctx.save();
+  const radius = Math.min(region.width, region.height) * 0.2;
+  traceRoundedRect(ctx, region.x, region.y, region.width, region.height, radius);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(
+    tmpCanvas,
+    0,
+    0,
+    tinyW,
+    tinyH,
+    region.x,
+    region.y,
+    region.width,
+    region.height
+  );
+  ctx.restore();
+}
+
+/**
+ * ctx.filter 非対応環境向けの多段階縮小・拡大ソフトぼかしフォールバック。
+ */
+function applySoftDownscaleBlur(ctx, region) {
+  const { canvas: tmpCanvas, ctx: tmpCtx } = getOffscreen('mosaic');
+  if (!tmpCtx) return;
+
+  const tinyW = Math.max(3, Math.round(region.width / 12));
+  const tinyH = Math.max(3, Math.round(region.height / 12));
+
+  tmpCanvas.width = tinyW;
+  tmpCanvas.height = tinyH;
+  tmpCtx.imageSmoothingEnabled = true;
+  tmpCtx.drawImage(
+    ctx.canvas,
+    region.x,
+    region.y,
+    region.width,
+    region.height,
+    0,
+    0,
+    tinyW,
+    tinyH
+  );
+
+  ctx.save();
+  const radius = Math.min(region.width, region.height) * 0.25;
+  traceRoundedRect(ctx, region.x, region.y, region.width, region.height, radius);
+  ctx.clip();
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(
+    tmpCanvas,
+    0,
+    0,
+    tinyW,
+    tinyH,
+    region.x,
+    region.y,
+    region.width,
+    region.height
+  );
+  ctx.restore();
+}
+
+/**
+ * 指定領域にガウスぼかしを適用する（非対応ブラウザではソフトぼかしへフォールバック）。
+ */
+function applyGaussianBlur(ctx, region) {
+  if (!supportsCanvasFilter(ctx)) {
+    applySoftDownscaleBlur(ctx, region);
+    return;
+  }
+
+  const { canvas: tmpCanvas, ctx: tmpCtx } = getOffscreen('blur');
+  if (!tmpCtx) {
+    applySoftDownscaleBlur(ctx, region);
+    return;
+  }
+
+  const canvasW = ctx.canvas.width;
+  const canvasH = ctx.canvas.height;
+
+  const sx = Math.max(0, Math.floor(region.x - GAUSSIAN_CROP_PADDING));
+  const sy = Math.max(0, Math.floor(region.y - GAUSSIAN_CROP_PADDING));
+  const ex = Math.min(canvasW, Math.ceil(region.x + region.width + GAUSSIAN_CROP_PADDING));
+  const ey = Math.min(canvasH, Math.ceil(region.y + region.height + GAUSSIAN_CROP_PADDING));
+  const sw = ex - sx;
+  const sh = ey - sy;
+  if (sw <= 0 || sh <= 0) return;
+
+  tmpCanvas.width = sw;
+  tmpCanvas.height = sh;
+
+  tmpCtx.save();
+  tmpCtx.filter = `blur(${GAUSSIAN_BLUR_PX}px)`;
+  tmpCtx.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  tmpCtx.restore();
+
+  ctx.save();
+  const radius = Math.min(region.width, region.height) * 0.25;
+  traceRoundedRect(ctx, region.x, region.y, region.width, region.height, radius);
+  ctx.clip();
+  ctx.drawImage(
+    tmpCanvas,
+    region.x - sx,
+    region.y - sy,
+    region.width,
+    region.height,
+    region.x,
+    region.y,
+    region.width,
+    region.height
+  );
+  ctx.restore();
+}
+
+/**
+ * 二段階プライバシー保護用のぼかし対象領域一覧を構築する。
+ * 1. 検出された顔（左右35%・上下38%拡張＋移動方向マージン＋約300ms短時間ホールド）
+ * 2. 顔検出・ホールド領域と重ならない人物バウンディングボックスの上部推定顔領域
+ */
+function buildBlurRegions(scaledFaces, scaledPeople, canvasWidth, canvasHeight, nowMs) {
+  const regions = updateAndCollectFaceBlurRegions(
+    scaledFaces,
+    nowMs,
+    canvasWidth,
+    canvasHeight
+  );
+
+  for (const person of scaledPeople) {
+    const estWidth = person.width * FALLBACK_HEAD_WIDTH_RATIO;
+    const estHeight = person.height * FALLBACK_HEAD_HEIGHT_RATIO;
+    const estX = person.x + (person.width - estWidth) * 0.5;
+    const estY = person.y;
+
+    const headRegion = {
+      x: Math.max(0, estX),
+      y: Math.max(0, estY),
+      width: Math.min(canvasWidth - Math.max(0, estX), estWidth),
+      height: Math.min(canvasHeight - Math.max(0, estY), estHeight),
+    };
+
+    if (headRegion.width <= 0 || headRegion.height <= 0) continue;
+
+    const headArea = headRegion.width * headRegion.height;
+    const isCoveredByFace = regions.some((faceRegion) => {
+      const overlap = intersectionArea(faceRegion, headRegion);
+      const minArea = Math.min(faceRegion.width * faceRegion.height, headArea);
+      return minArea > 0 && overlap / minArea >= 0.15;
+    });
+
+    if (!isCoveredByFace) {
+      regions.push(headRegion);
+    }
+  }
+
+  return regions;
+}
+
+/**
+ * バウンディングボックスとラベルバッジを描画する。
+ */
+function drawDetectionBox(ctx, box, labelText, style) {
+  const canvasW = ctx.canvas.width;
+
+  ctx.save();
+  ctx.strokeStyle = style.strokeColor;
+  ctx.lineWidth = style.lineWidth;
+  ctx.setLineDash(style.lineDash);
+  ctx.strokeRect(box.x, box.y, box.width, box.height);
+  ctx.setLineDash([]);
+
+  ctx.font = style.font;
+  const textMetrics = ctx.measureText(labelText);
+  const padX = 7;
+  const labelHeight = style.labelHeight;
+  const labelWidth = Math.ceil(textMetrics.width) + padX * 2;
+
+  let labelX = box.x;
+  if (labelX + labelWidth > canvasW) {
+    labelX = Math.max(0, canvasW - labelWidth);
+  }
+
+  let labelY = box.y - labelHeight - 2;
+  if (labelY < 0) {
+    labelY = box.y + 2;
+  }
+
+  ctx.fillStyle = style.labelBg;
+  traceRoundedRect(ctx, labelX, labelY, labelWidth, labelHeight, 4);
+  ctx.fill();
+
+  ctx.fillStyle = style.labelText;
+  ctx.textBaseline = 'middle';
+  ctx.fillText(labelText, labelX + padX, labelY + labelHeight / 2 + 0.5);
+  ctx.restore();
+}
+
+/**
+ * 映像フレーム・二段階顔ぼかし・検出枠線を描画する純粋描画関数。
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLVideoElement} video
+ * @param {{
+ *   people?: Array<{ x: number, y: number, width: number, height: number, score: number, label: string }>,
+ *   otherObjects?: Array<{ x: number, y: number, width: number, height: number, score: number, label: string }>,
+ *   faces?: Array<{ x: number, y: number, width: number, height: number, score: number }>
+ * } | null | undefined} detections
+ * @param {{
+ *   blurEnabled?: boolean,
+ *   blurMode?: 'mosaic' | 'gaussian',
+ *   showOtherObjects?: boolean
+ * }} [options]
+ */
+function renderFrame(ctx, video, detections, options = {}) {
+  if (!ctx || !video || !ctx.canvas) return;
+
+  const canvasWidth = ctx.canvas.width;
+  const canvasHeight = ctx.canvas.height;
+  if (canvasWidth <= 0 || canvasHeight <= 0) return;
+
+  const {
+    blurEnabled = true,
+    blurMode = 'mosaic',
+    showOtherObjects = true,
+  } = options;
+
+  // 1. 映像フレームを描画
+  ctx.drawImage(video, 0, 0, canvasWidth, canvasHeight);
+
+  const videoWidth = video.videoWidth || canvasWidth;
+  const videoHeight = video.videoHeight || canvasHeight;
+  const scaleX = canvasWidth / videoWidth;
+  const scaleY = canvasHeight / videoHeight;
+
+  const rawPeople = detections?.people ?? [];
+  const rawOtherObjects = detections?.otherObjects ?? [];
+  const rawFaces = detections?.faces ?? [];
+
+  const scaledPeople = [];
+  for (const person of rawPeople) {
+    const scaled = scaleBox(person, scaleX, scaleY, canvasWidth, canvasHeight);
+    if (scaled) {
+      scaledPeople.push({ ...scaled, score: person.score ?? 0, label: person.label ?? 'person' });
+    }
+  }
+
+  const scaledFaces = [];
+  for (const face of rawFaces) {
+    const scaled = scaleBox(face, scaleX, scaleY, canvasWidth, canvasHeight);
+    if (scaled) {
+      scaledFaces.push({ ...scaled, score: face.score ?? 0 });
+    }
+  }
+
+  // 2. 二段階プライバシー保護（顔ぼかし＋短時間ホールド・移動補正）
+  if (blurEnabled) {
+    const nowMs = performance.now();
+    const blurRegions = buildBlurRegions(
+      scaledFaces,
+      scaledPeople,
+      canvasWidth,
+      canvasHeight,
+      nowMs
+    );
+    for (const region of blurRegions) {
+      if (blurMode === 'gaussian') {
+        applyGaussianBlur(ctx, region);
+      } else {
+        applyMosaicBlur(ctx, region);
+      }
+    }
+  }
+
+  // 3. 人物以外の物体枠（破線・控えめ）
+  if (showOtherObjects) {
+    for (const obj of rawOtherObjects) {
+      const scaled = scaleBox(obj, scaleX, scaleY, canvasWidth, canvasHeight);
+      if (!scaled) continue;
+
+      const pct = Math.round((obj.score ?? 0) * 100);
+      const label = `物体: ${obj.label || 'object'} ${pct}%`;
+      drawDetectionBox(ctx, scaled, label, {
+        strokeColor: OTHER_STROKE_COLOR,
+        lineWidth: 2,
+        lineDash: [6, 4],
+        labelBg: OTHER_LABEL_BG,
+        labelText: OTHER_LABEL_TEXT,
+        font: '500 12px -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif',
+        labelHeight: 20,
+      });
+    }
+  }
+
+  // 4. 人物枠（鮮やかな黄色実線・高視認性ラベル）
+  for (const person of scaledPeople) {
+    const pct = Math.round((person.score ?? 0) * 100);
+    const label = `人物 ${pct}%`;
+    drawDetectionBox(ctx, person, label, {
+      strokeColor: PERSON_STROKE_COLOR,
+      lineWidth: 3,
+      lineDash: [],
+      labelBg: PERSON_LABEL_BG,
+      labelText: PERSON_LABEL_TEXT,
+      font: '700 13px -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif',
+      labelHeight: 22,
+    });
+  }
+}
+
+// ============================================================================
+
+// 4. デュアルモード制御 (映像表示 / 混雑度表示)
+
+// ============================================================================
+
+const VIDEO_OBJECT_INTERVAL_MS = 60;  // 映像表示モード: 物体検出を約16fpsで間引き、顔検出は毎フレーム
+const CROWD_OBJECT_INTERVAL_MS = 220; // 混雑度表示モード: 顔検出・描画をスキップし低負荷で物体検出のみ
+const MAX_CANVAS_WIDTH = 960;
+const FPS_UPDATE_INTERVAL_MS = 500;
+const SMOOTHING_WINDOW = 5;
+
+const EMPTY_DETECTIONS = Object.freeze({
+  people: [],
+  otherObjects: [],
+  faces: [],
+});
+
+// 共通 DOM 要素
+const videoEl = document.getElementById('video-source');
+const statusBadgeEl = document.getElementById('status-badge');
+const fpsIndicatorEl = document.getElementById('fps-indicator');
+const errorBannerEl = document.getElementById('error-banner');
+const errorTitleEl = document.getElementById('error-title');
+const errorMessageEl = document.getElementById('error-message');
+const btnModeVideoEl = document.getElementById('btn-mode-video');
+const btnModeCrowdEl = document.getElementById('btn-mode-crowd');
+
+// 映像表示モード DOM 要素
+const viewVideoEl = document.getElementById('view-video');
+const canvasEl = document.getElementById('output-canvas');
+const stagePlaceholderEl = document.getElementById('stage-placeholder');
+const loadingOverlayEl = document.getElementById('loading-overlay');
+const loadingTextEl = document.getElementById('loading-text');
+const personCountEl = document.getElementById('person-count');
+const otherCountEl = document.getElementById('other-count');
+const btnToggleCameraEl = document.getElementById('btn-toggle-camera');
+const toggleBlurEl = document.getElementById('toggle-blur');
+const selectBlurModeEl = document.getElementById('select-blur-mode');
+const toggleOtherObjectsEl = document.getElementById('toggle-other-objects');
+
+// 混雑度表示モード DOM 要素
+const viewCrowdEl = document.getElementById('view-crowd');
+const crowdBadgeEl = document.getElementById('crowd-badge');
+const crowdMeterEl = document.getElementById('crowd-meter');
+const crowdPersonCountEl = document.getElementById('crowd-person-count');
+const crowdLoadingRowEl = document.getElementById('crowd-loading-row');
+const crowdLoadingTextEl = document.getElementById('crowd-loading-text');
+const btnToggleCameraCrowdEl = document.getElementById('btn-toggle-camera-crowd');
+const lastUpdatedEl = document.getElementById('last-updated');
+const thresholdMediumEl = document.getElementById('threshold-medium');
+const thresholdHighEl = document.getElementById('threshold-high');
+const thresholdSummaryEl = document.getElementById('threshold-summary');
+
+const ctx = canvasEl ? canvasEl.getContext('2d') : null;
+
+// アプリ実行状態
+let viewMode = 'video'; // 'video' | 'crowd'
+let activeStream = null;
+let isRunning = false;
+let isStarting = false;
+let rafId = null;
+let detectorsReady = false;
+let lastVideoTime = -1;
+let lastObjectInferenceTime = 0;
+let lastDetections = EMPTY_DETECTIONS;
+let fpsFrameCount = 0;
+let fpsLastUpdateTime = 0;
+
+// 混雑度判定・平滑化状態
+let countHistory = [];
+let smoothedPeopleCount = 0;
+let mediumThreshold = 3;
+let highThreshold = 6;
+
+function setVisible(el, visible) {
+  if (!el) return;
+  el.hidden = !visible;
+  el.classList.toggle('hidden', !visible);
+}
+
+function setStatus(label, status) {
+  if (!statusBadgeEl) return;
+  statusBadgeEl.textContent = label;
+  statusBadgeEl.dataset.status = status;
+}
+
+function showLoading(message) {
+  if (loadingTextEl && message) loadingTextEl.textContent = message;
+  if (crowdLoadingTextEl && message) crowdLoadingTextEl.textContent = message;
+  setVisible(loadingOverlayEl, true);
+  setVisible(crowdLoadingRowEl, true);
+}
+
+function hideLoading() {
+  setVisible(loadingOverlayEl, false);
+  setVisible(crowdLoadingRowEl, false);
+}
+
+function showError(title, message) {
+  if (errorTitleEl) errorTitleEl.textContent = title;
+  if (errorMessageEl) errorMessageEl.textContent = message;
+  setVisible(errorBannerEl, true);
+}
+
+function hideError() {
+  setVisible(errorBannerEl, false);
+}
+
+function computeMedian(values) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function evaluateCrowdLevel(count) {
+  if (count >= highThreshold) return { level: 'high', label: '混雑しています' };
+  if (count >= mediumThreshold) return { level: 'medium', label: 'やや混雑' };
+  return { level: 'low', label: '空いています' };
+}
+
+function formatTime(date) {
+  return date.toLocaleTimeString('ja-JP', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  });
+}
+
+function renderCrowdState() {
+  if (crowdPersonCountEl) {
+    crowdPersonCountEl.textContent = String(smoothedPeopleCount);
+  }
+
+  if (!isRunning) {
+    if (crowdBadgeEl) {
+      crowdBadgeEl.textContent = '計測停止中';
+      crowdBadgeEl.dataset.level = 'idle';
+    }
+    if (crowdMeterEl) {
+      crowdMeterEl.dataset.level = 'idle';
+    }
+    return;
+  }
+
+  const { level, label } = evaluateCrowdLevel(smoothedPeopleCount);
+  if (crowdBadgeEl) {
+    crowdBadgeEl.textContent = label;
+    crowdBadgeEl.dataset.level = level;
+  }
+  if (crowdMeterEl) {
+    crowdMeterEl.dataset.level = level;
+  }
+}
+
+function updateCounts(rawPeopleCount, otherCount) {
+  if (personCountEl) personCountEl.textContent = String(rawPeopleCount);
+  if (otherCountEl) otherCountEl.textContent = String(otherCount);
+
+  if (isRunning) {
+    countHistory.push(rawPeopleCount);
+    if (countHistory.length > SMOOTHING_WINDOW) {
+      countHistory.shift();
+    }
+    smoothedPeopleCount = computeMedian(countHistory);
+    if (lastUpdatedEl) {
+      lastUpdatedEl.textContent = formatTime(new Date());
+    }
+  } else {
+    countHistory = [];
+    smoothedPeopleCount = 0;
+  }
+
+  renderCrowdState();
+}
+
+function updateCameraButtons(mode) {
+  const configs = [
+    { el: btnToggleCameraEl, idleText: 'カメラを開始', runningText: 'カメラを停止' },
+    { el: btnToggleCameraCrowdEl, idleText: '計測を開始', runningText: '計測を停止' },
+  ];
+
+  for (const { el, idleText, runningText } of configs) {
+    if (!el) continue;
+    if (mode === 'loading') {
+      el.disabled = true;
+      el.textContent = '準備中...';
+      el.setAttribute('aria-pressed', 'false');
+      el.dataset.active = 'false';
+    } else if (mode === 'running') {
+      el.disabled = false;
+      el.textContent = runningText;
+      el.setAttribute('aria-pressed', 'true');
+      el.dataset.active = 'true';
+    } else {
+      el.disabled = false;
+      el.textContent = idleText;
+      el.setAttribute('aria-pressed', 'false');
+      el.dataset.active = 'false';
+    }
+  }
+}
+
+function getRenderOptions() {
+  const blurEnabled = toggleBlurEl ? Boolean(toggleBlurEl.checked) : true;
+  const blurMode =
+    selectBlurModeEl && selectBlurModeEl.value === 'gaussian' ? 'gaussian' : 'mosaic';
+  const showOtherObjects = toggleOtherObjectsEl ? Boolean(toggleOtherObjectsEl.checked) : true;
+  return { blurEnabled, blurMode, showOtherObjects };
+}
+
+function syncCanvasSize() {
+  if (!canvasEl || !videoEl) return;
+  const vw = videoEl.videoWidth;
+  const vh = videoEl.videoHeight;
+  if (!vw || !vh) return;
+
+  const targetWidth = Math.min(vw, MAX_CANVAS_WIDTH);
+  const targetHeight = Math.max(1, Math.round(vh * (targetWidth / vw)));
+
+  if (canvasEl.width !== targetWidth || canvasEl.height !== targetHeight) {
+    canvasEl.width = targetWidth;
+    canvasEl.height = targetHeight;
+  }
+}
+
+function clearCanvas() {
+  if (!canvasEl || !ctx) return;
+  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+}
+
+function normalizeDetections(result) {
+  if (!result || typeof result !== 'object') {
+    return EMPTY_DETECTIONS;
+  }
+  return {
+    people: Array.isArray(result.people) ? result.people : [],
+    otherObjects: Array.isArray(result.otherObjects) ? result.otherObjects : [],
+    faces: Array.isArray(result.faces) ? result.faces : [],
+  };
+}
+
+function updateThresholdSummary() {
+  if (!thresholdSummaryEl) return;
+  const lowMax = mediumThreshold - 1;
+  const lowRange = lowMax <= 0 ? '0人' : `0〜${lowMax}人`;
+  const medMax = highThreshold - 1;
+  const medRange =
+    mediumThreshold === medMax ? `${mediumThreshold}人` : `${mediumThreshold}〜${medMax}人`;
+  thresholdSummaryEl.textContent = `${lowRange}: 空いています / ${medRange}: やや混雑 / ${highThreshold}人以上: 混雑しています`;
+}
+
+function syncThresholds(changedSource) {
+  let med = parseInt(thresholdMediumEl?.value ?? '3', 10);
+  let high = parseInt(thresholdHighEl?.value ?? '6', 10);
+
+  if (!Number.isFinite(med) || med < 1) med = 1;
+  if (med > 50) med = 50;
+  if (!Number.isFinite(high) || high < 2) high = 2;
+  if (high > 100) high = 100;
+
+  if (changedSource === 'medium' && med >= high) {
+    high = Math.min(100, med + 1);
+  } else if (changedSource === 'high' && high <= med) {
+    med = Math.max(1, high - 1);
+  } else if (med >= high) {
+    high = Math.min(100, med + 1);
+  }
+
+  mediumThreshold = med;
+  highThreshold = high;
+
+  if (thresholdMediumEl) thresholdMediumEl.value = String(mediumThreshold);
+  if (thresholdHighEl) thresholdHighEl.value = String(highThreshold);
+
+  updateThresholdSummary();
+  renderCrowdState();
+}
+
+/**
+ * 表示モードをシームレスに切り替える（カメラ再起動なし・状態引き継ぎ）
+ * @param {'video' | 'crowd'} nextMode
+ */
+function setViewMode(nextMode) {
+  if (nextMode !== 'video' && nextMode !== 'crowd') return;
+  const prevMode = viewMode;
+  viewMode = nextMode;
+
+  if (btnModeVideoEl) {
+    btnModeVideoEl.setAttribute('aria-pressed', String(viewMode === 'video'));
+  }
+  if (btnModeCrowdEl) {
+    btnModeCrowdEl.setAttribute('aria-pressed', String(viewMode === 'crowd'));
+  }
+
+  if (viewMode === 'crowd') {
+    setVisible(viewVideoEl, false);
+    setVisible(fpsIndicatorEl, false);
+    clearCanvas();
+    setVisible(viewCrowdEl, true);
+    renderCrowdState();
+    return;
+  }
+
+  // 混雑度表示 → 映像表示への復帰: 素顔露出を防ぐため、表示前に必ず顔検出＋ぼかし描画を実行
+  setVisible(viewCrowdEl, false);
+  setVisible(fpsIndicatorEl, true);
+
+  if (prevMode === 'crowd') {
+    resetBlurTracking();
+    clearCanvas();
+
+    if (
+      isRunning &&
+      ctx &&
+      videoEl &&
+      videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+      videoEl.videoWidth > 0 &&
+      videoEl.videoHeight > 0
+    ) {
+      syncCanvasSize();
+      const now = performance.now();
+      let freshFaces = [];
+      try {
+        const detected = detectFaces(videoEl, now);
+        freshFaces = Array.isArray(detected) ? detected : [];
+      } catch (err) {
+        console.error('モード切替時の顔検出に失敗しました:', err);
+      }
+      lastDetections = normalizeDetections({
+        people: lastDetections.people,
+        otherObjects: lastDetections.otherObjects,
+        faces: freshFaces,
+      });
+      lastVideoTime = videoEl.currentTime;
+      try {
+        renderFrame(ctx, videoEl, lastDetections, getRenderOptions());
+      } catch (err) {
+        console.error('モード切替時の初回描画に失敗しました:', err);
+      }
+      fpsFrameCount = 0;
+      fpsLastUpdateTime = now;
+    }
+  }
+
+  setVisible(viewVideoEl, true);
+}
+
+/**
+ * リアルタイム推論・描画ループ
+ * - 映像表示モード: 新カメラフレーム毎に顔検出（無間引き）＋60ms間隔で物体検出＋Canvas描画
+ * - 混雑度表示モード: 顔検出とCanvas描画をスキップし、220ms間隔で物体検出のみ実行
+ */
+function renderLoop(now) {
+  if (!isRunning) return;
+
+  if (
+    videoEl &&
+    videoEl.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+    videoEl.videoWidth > 0 &&
+    videoEl.videoHeight > 0
+  ) {
+    if (viewMode === 'crowd') {
+      if (now - lastObjectInferenceTime >= CROWD_OBJECT_INTERVAL_MS) {
+        lastObjectInferenceTime = now;
+        try {
+          const objects = detectObjects(videoEl, now);
+          const nextPeople = Array.isArray(objects?.people) ? objects.people : [];
+          const nextOtherObjects = Array.isArray(objects?.otherObjects) ? objects.otherObjects : [];
+          lastDetections = normalizeDetections({
+            people: nextPeople,
+            otherObjects: nextOtherObjects,
+            faces: [],
+          });
+          updateCounts(nextPeople.length, nextOtherObjects.length);
+        } catch (err) {
+          console.error('物体検出処理中にエラーが発生しました:', err);
+        }
+      }
+    } else if (ctx) {
+      syncCanvasSize();
+
+      const currentVideoTime = videoEl.currentTime;
+      const isNewVideoFrame = currentVideoTime !== lastVideoTime || lastVideoTime < 0;
+
+      if (isNewVideoFrame) {
+        lastVideoTime = currentVideoTime;
+
+        let nextFaces = lastDetections.faces;
+        let nextPeople = lastDetections.people;
+        let nextOtherObjects = lastDetections.otherObjects;
+
+        try {
+          const faces = detectFaces(videoEl, now);
+          nextFaces = Array.isArray(faces) ? faces : [];
+        } catch (err) {
+          console.error('顔検出処理中にエラーが発生しました:', err);
+        }
+
+        if (now - lastObjectInferenceTime >= VIDEO_OBJECT_INTERVAL_MS) {
+          lastObjectInferenceTime = now;
+          try {
+            const objects = detectObjects(videoEl, now);
+            nextPeople = Array.isArray(objects?.people) ? objects.people : [];
+            nextOtherObjects = Array.isArray(objects?.otherObjects) ? objects.otherObjects : [];
+            updateCounts(nextPeople.length, nextOtherObjects.length);
+          } catch (err) {
+            console.error('物体検出処理中にエラーが発生しました:', err);
+          }
+        }
+
+        lastDetections = normalizeDetections({
+          people: nextPeople,
+          otherObjects: nextOtherObjects,
+          faces: nextFaces,
+        });
+      }
+
+      try {
+        renderFrame(ctx, videoEl, lastDetections, getRenderOptions());
+      } catch (err) {
+        console.error('描画処理中にエラーが発生しました:', err);
+      }
+
+      fpsFrameCount += 1;
+      const elapsed = now - fpsLastUpdateTime;
+      if (elapsed >= FPS_UPDATE_INTERVAL_MS) {
+        const fps = Math.round((fpsFrameCount * 1000) / elapsed);
+        if (fpsIndicatorEl) {
+          fpsIndicatorEl.textContent = `${fps} fps`;
+        }
+        fpsFrameCount = 0;
+        fpsLastUpdateTime = now;
+      }
+    }
+  }
+
+  rafId = requestAnimationFrame(renderLoop);
+}
+
+function stopSession({ preserveError = false } = {}) {
+  isRunning = false;
+  isStarting = false;
+
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  stopCamera(activeStream, videoEl);
+  activeStream = null;
+
+  resetBlurTracking();
+  lastDetections = EMPTY_DETECTIONS;
+  lastVideoTime = -1;
+  lastObjectInferenceTime = 0;
+  fpsFrameCount = 0;
+  fpsLastUpdateTime = 0;
+  countHistory = [];
+  smoothedPeopleCount = 0;
+
+  clearCanvas();
+  hideLoading();
+  setVisible(stagePlaceholderEl, true);
+  updateCounts(0, 0);
+
+  if (fpsIndicatorEl) {
+    fpsIndicatorEl.textContent = '-- fps';
+  }
+  if (lastUpdatedEl) {
+    lastUpdatedEl.textContent = '--:--:--';
+  }
+
+  updateCameraButtons('idle');
+  setStatus(preserveError ? 'エラー' : '待機中', preserveError ? 'error' : 'idle');
+  renderCrowdState();
+
+  if (!preserveError) {
+    hideError();
+  }
+}
+
+async function startSession() {
+  if (isStarting || isRunning) return;
+  if (!videoEl || !canvasEl || !ctx) {
+    showError(
+      '画面の初期化に失敗しました',
+      '必要な映像・キャンバス要素が見つかりません。ページを再読み込みしてください。'
+    );
+    return;
+  }
+
+  isStarting = true;
+  hideError();
+  updateCameraButtons('loading');
+  setStatus('起動中', 'loading');
+  showLoading('カメラを起動しています...');
+
+  let stage = 'camera';
+
+  try {
+    activeStream = await startCamera(videoEl);
+    syncCanvasSize();
+
+    const [videoTrack] = activeStream.getVideoTracks();
+    if (videoTrack) {
+      videoTrack.addEventListener(
+        'ended',
+        () => {
+          if (isRunning) {
+            stopSession({ preserveError: true });
+            showError(
+              'カメラの接続が切断されました',
+              'カメラが取り外されたか、権限が変更されました。接続を確認して再度開始してください。'
+            );
+          }
+        },
+        { once: true }
+      );
+    }
+
+    if (!detectorsReady) {
+      stage = 'model';
+      showLoading('AIモデルを読み込んでいます...');
+      await initDetectors((statusMessage) => {
+        if (typeof statusMessage === 'string' && statusMessage.trim()) {
+          if (loadingTextEl) loadingTextEl.textContent = statusMessage;
+          if (crowdLoadingTextEl) crowdLoadingTextEl.textContent = statusMessage;
+        }
+      });
+      detectorsReady = true;
+    }
+
+    if (!isStarting) {
+      stopSession();
+      return;
+    }
+
+    isStarting = false;
+    isRunning = true;
+    resetBlurTracking();
+    lastVideoTime = -1;
+    lastObjectInferenceTime = 0;
+    lastDetections = EMPTY_DETECTIONS;
+    countHistory = [];
+    smoothedPeopleCount = 0;
+    fpsFrameCount = 0;
+    fpsLastUpdateTime = performance.now();
+
+    hideLoading();
+    setVisible(stagePlaceholderEl, false);
+    setVisible(canvasEl, true);
+    updateCameraButtons('running');
+    setStatus('計測中', 'running');
+    renderCrowdState();
+
+    rafId = requestAnimationFrame(renderLoop);
+  } catch (err) {
+    console.error('セッション開始エラー:', err);
+    stopSession({ preserveError: true });
+
+    if (stage === 'model') {
+      const detail = err && typeof err === 'object' && 'message' in err ? String(err.message) : '';
+      showError(
+        'AIモデルの読み込みに失敗しました',
+        detail
+          ? `推論モデルの初期化中にエラーが発生しました（${detail}）。初回読み込みにはインターネット接続が必要です。通信状況を確認して再度お試しください。`
+          : '推論モデルの初期化中にエラーが発生しました。初回読み込みにはインターネット接続が必要です。通信状況を確認して再度お試しください。'
+      );
+    } else {
+      const { title, message } = formatCameraError(err);
+      showError(title, message);
+    }
+  }
+}
+
+function syncBlurControls() {
+  if (selectBlurModeEl && toggleBlurEl) {
+    selectBlurModeEl.disabled = !toggleBlurEl.checked;
+  }
+}
+
+function handleToggleCamera() {
+  if (isRunning) {
+    stopSession();
+  } else if (!isStarting) {
+    void startSession();
+  }
+}
+
+function initApp() {
+  hideError();
+  hideLoading();
+  setVisible(stagePlaceholderEl, true);
+  updateCounts(0, 0);
+  if (fpsIndicatorEl) fpsIndicatorEl.textContent = '-- fps';
+  if (lastUpdatedEl) lastUpdatedEl.textContent = '--:--:--';
+  updateCameraButtons('idle');
+  setStatus('待機中', 'idle');
+  syncBlurControls();
+  syncThresholds();
+  setViewMode('video');
+
+  if (btnToggleCameraEl) btnToggleCameraEl.addEventListener('click', handleToggleCamera);
+  if (btnToggleCameraCrowdEl) btnToggleCameraCrowdEl.addEventListener('click', handleToggleCamera);
+
+  if (btnModeVideoEl) btnModeVideoEl.addEventListener('click', () => setViewMode('video'));
+  if (btnModeCrowdEl) btnModeCrowdEl.addEventListener('click', () => setViewMode('crowd'));
+
+  if (toggleBlurEl) toggleBlurEl.addEventListener('change', syncBlurControls);
+
+  if (thresholdMediumEl) {
+    thresholdMediumEl.addEventListener('input', () => syncThresholds('medium'));
+    thresholdMediumEl.addEventListener('change', () => syncThresholds('medium'));
+  }
+  if (thresholdHighEl) {
+    thresholdHighEl.addEventListener('input', () => syncThresholds('high'));
+    thresholdHighEl.addEventListener('change', () => syncThresholds('high'));
+  }
+
+  const handleUnload = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    stopCamera(activeStream, videoEl);
+    activeStream = null;
+    try {
+      disposeDetectors();
+    } catch {
+      // ページ離脱時の解放エラーは無視
+    }
+  };
+
+  window.addEventListener('beforeunload', handleUnload);
+  window.addEventListener('pagehide', handleUnload);
+}
+
+initApp();
+  </script>
+</body>
+</html>
