@@ -622,6 +622,46 @@ body {
   outline-offset: 2px;
 }
 
+.control-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.btn-refresh-camera {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-page);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-refresh-camera:hover:not(:disabled) {
+  background-color: var(--bg-muted);
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.btn-refresh-camera:focus-visible {
+  outline: 2px solid var(--accent-yellow-strong);
+  outline-offset: 1px;
+}
+
+.btn-refresh-camera:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Select Input */
 .select-input {
   width: 100%;
@@ -637,7 +677,11 @@ body {
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.select-input:hover {
+.select-input--card {
+  background-color: var(--bg-page);
+}
+
+.select-input:hover:not(:disabled) {
   border-color: var(--border-strong);
 }
 
@@ -645,6 +689,11 @@ body {
   outline: 2px solid var(--accent-yellow-strong);
   outline-offset: 1px;
   background-color: var(--bg-page);
+}
+
+.select-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* Responsive */
@@ -1190,6 +1239,30 @@ body {
           <div class="control-divider" aria-hidden="true"></div>
 
           <div class="control-list">
+            <div class="control-row control-row--select">
+              <div class="control-label-row">
+                <label class="control-title" for="select-camera-video">使用カメラ</label>
+                <button
+                  id="btn-refresh-cameras-video"
+                  type="button"
+                  class="btn-refresh-camera"
+                  title="カメラ一覧を再読み込み"
+                  aria-label="カメラ一覧を再読み込み"
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="23 4 23 10 17 10"></polyline>
+                    <polyline points="1 20 1 14 7 14"></polyline>
+                    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+                  </svg>
+                  更新
+                </button>
+              </div>
+              <select id="select-camera-video" class="select-input" aria-label="使用するカメラを選択">
+                <option value="">自動（既定のカメラ）</option>
+              </select>
+              <span class="control-hint">USBカメラ等の外部カメラを切り替えできます</span>
+            </div>
+
             <label class="control-row control-row--toggle" for="toggle-blur">
               <span class="control-text">
                 <span class="control-title">顔ぼかし</span>
@@ -1272,6 +1345,29 @@ body {
         </div>
       </div>
 
+      <section class="settings-card" aria-label="カメラ設定">
+        <div class="settings-header">
+          <label class="settings-title" for="select-camera-crowd">使用カメラ</label>
+          <button
+            id="btn-refresh-cameras-crowd"
+            type="button"
+            class="btn-refresh-camera"
+            title="カメラ一覧を再読み込み"
+            aria-label="カメラ一覧を再読み込み"
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="23 4 23 10 17 10"></polyline>
+              <polyline points="1 20 1 14 7 14"></polyline>
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+            </svg>
+            更新
+          </button>
+        </div>
+        <select id="select-camera-crowd" class="select-input select-input--card" aria-label="使用するカメラを選択">
+          <option value="">自動（既定のカメラ）</option>
+        </select>
+      </section>
+
       <section class="settings-card" aria-label="混雑度のしきい値設定">
         <div class="settings-header">
           <h2 class="settings-title">混雑度のしきい値設定</h2>
@@ -1330,8 +1426,40 @@ const DEFAULT_VIDEO_CONSTRAINTS = {
   width: { ideal: 960, max: 1280 },
   height: { ideal: 540, max: 720 },
   frameRate: { ideal: 30, max: 30 },
-  facingMode: 'user',
 };
+
+/**
+ * 利用可能なカメラデバイス一覧（videoinput）を取得する
+ * @returns {Promise<Array<{ deviceId: string, label: string }>>}
+ */
+async function listVideoInputDevices() {
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.enumerateDevices !== 'function') {
+    return [];
+  }
+
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices
+      .filter((device) => device && device.kind === 'videoinput')
+      .map((device) => ({
+        deviceId: typeof device.deviceId === 'string' ? device.deviceId : '',
+        label: typeof device.label === 'string' ? device.label.trim() : '',
+      }));
+  } catch (err) {
+    console.warn('[camera] デバイス一覧の取得に失敗しました:', err);
+    return [];
+  }
+}
+
+/**
+ * OverconstrainedError / ConstraintNotSatisfiedError か判定する
+ * @param {unknown} err
+ * @returns {boolean}
+ */
+function isOverconstrainedError(err) {
+  const name = err && typeof err === 'object' && 'name' in err ? String(err.name) : '';
+  return name === 'OverconstrainedError' || name === 'ConstraintNotSatisfiedError';
+}
 
 /**
  * 名前付きエラーを生成するヘルパー
@@ -1377,10 +1505,10 @@ function waitForVideoMetadata(videoEl) {
 /**
  * カメラ映像を取得して video 要素へ接続し、再生開始まで待機する
  * @param {HTMLVideoElement} videoEl
- * @param {MediaStreamConstraints} [constraints]
+ * @param {{ deviceId?: string, constraints?: MediaStreamConstraints }} [options]
  * @returns {Promise<MediaStream>}
  */
-async function startCamera(videoEl, constraints) {
+async function startCamera(videoEl, options = {}) {
   if (!videoEl) {
     throw createNamedError('InvalidArgumentError', 'video 要素が見つかりません。');
   }
@@ -1399,12 +1527,34 @@ async function startCamera(videoEl, constraints) {
     );
   }
 
-  const mediaConstraints = constraints ?? {
-    video: DEFAULT_VIDEO_CONSTRAINTS,
+  const deviceId =
+    options && typeof options.deviceId === 'string' ? options.deviceId.trim() : '';
+
+  const primaryConstraints = options?.constraints ?? {
+    video: deviceId
+      ? { ...DEFAULT_VIDEO_CONSTRAINTS, deviceId: { exact: deviceId } }
+      : { ...DEFAULT_VIDEO_CONSTRAINTS },
     audio: false,
   };
 
-  const stream = await navigator.mediaDevices.getUserMedia(mediaConstraints);
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia(primaryConstraints);
+  } catch (err) {
+    if (!options?.constraints && isOverconstrainedError(err)) {
+      console.warn(
+        '[camera] 解像度/フレームレート制約が満たせないため最小制約で再試行します:',
+        err
+      );
+      const fallbackConstraints = {
+        video: deviceId ? { deviceId: { exact: deviceId } } : true,
+        audio: false,
+      };
+      stream = await navigator.mediaDevices.getUserMedia(fallbackConstraints);
+    } else {
+      throw err;
+    }
+  }
 
   try {
     videoEl.srcObject = stream;
@@ -2477,6 +2627,7 @@ const CROWD_OBJECT_INTERVAL_MS = 220; // 混雑度表示モード: 顔検出・�
 const MAX_CANVAS_WIDTH = 960;
 const FPS_UPDATE_INTERVAL_MS = 500;
 const SMOOTHING_WINDOW = 5;
+const CAMERA_STORAGE_KEY = 'count_people_selected_camera_id';
 
 const EMPTY_DETECTIONS = Object.freeze({
   people: [],
@@ -2503,6 +2654,8 @@ const loadingTextEl = document.getElementById('loading-text');
 const personCountEl = document.getElementById('person-count');
 const otherCountEl = document.getElementById('other-count');
 const btnToggleCameraEl = document.getElementById('btn-toggle-camera');
+const selectCameraVideoEl = document.getElementById('select-camera-video');
+const btnRefreshCamerasVideoEl = document.getElementById('btn-refresh-cameras-video');
 const toggleBlurEl = document.getElementById('toggle-blur');
 const selectBlurModeEl = document.getElementById('select-blur-mode');
 const toggleOtherObjectsEl = document.getElementById('toggle-other-objects');
@@ -2515,6 +2668,8 @@ const crowdPersonCountEl = document.getElementById('crowd-person-count');
 const crowdLoadingRowEl = document.getElementById('crowd-loading-row');
 const crowdLoadingTextEl = document.getElementById('crowd-loading-text');
 const btnToggleCameraCrowdEl = document.getElementById('btn-toggle-camera-crowd');
+const selectCameraCrowdEl = document.getElementById('select-camera-crowd');
+const btnRefreshCamerasCrowdEl = document.getElementById('btn-refresh-cameras-crowd');
 const lastUpdatedEl = document.getElementById('last-updated');
 const thresholdMediumEl = document.getElementById('threshold-medium');
 const thresholdHighEl = document.getElementById('threshold-high');
@@ -2527,6 +2682,8 @@ let viewMode = 'video'; // 'video' | 'crowd'
 let activeStream = null;
 let isRunning = false;
 let isStarting = false;
+let isSwitchingCamera = false;
+let selectedDeviceId = '';
 let rafId = null;
 let detectorsReady = false;
 let lastVideoTime = -1;
@@ -2909,9 +3066,233 @@ function renderLoop(now) {
   rafId = requestAnimationFrame(renderLoop);
 }
 
+let cameraRefreshSeq = 0;
+
+function loadSavedCameraId() {
+  try {
+    const saved = window.localStorage.getItem(CAMERA_STORAGE_KEY);
+    return typeof saved === 'string' ? saved.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+function saveCameraId(deviceId) {
+  try {
+    if (deviceId) {
+      window.localStorage.setItem(CAMERA_STORAGE_KEY, deviceId);
+    } else {
+      window.localStorage.removeItem(CAMERA_STORAGE_KEY);
+    }
+  } catch {
+    // プライベートブラウズやストレージ制限時は無視
+  }
+}
+
+function getCameraSelectElements() {
+  return [selectCameraVideoEl, selectCameraCrowdEl].filter(Boolean);
+}
+
+function getCameraRefreshButtons() {
+  return [btnRefreshCamerasVideoEl, btnRefreshCamerasCrowdEl].filter(Boolean);
+}
+
+function syncCameraControlDisabledState() {
+  const locked = isStarting || isSwitchingCamera;
+  for (const el of getCameraSelectElements()) {
+    el.disabled = locked;
+  }
+  for (const btn of getCameraRefreshButtons()) {
+    btn.disabled = locked;
+  }
+}
+
+function syncCameraSelectValues() {
+  for (const selectEl of getCameraSelectElements()) {
+    const hasOption = Array.from(selectEl.options).some(
+      (opt) => !opt.disabled && opt.value === selectedDeviceId
+    );
+    selectEl.value = hasOption ? selectedDeviceId : '';
+  }
+}
+
+function populateCameraSelects(devices) {
+  const selectableDevices = devices.filter((device) => device.deviceId);
+  const hasPermissionlessDevices = devices.length > 0 && selectableDevices.length === 0;
+
+  if (!isSwitchingCamera) {
+    if (selectableDevices.length > 0) {
+      const candidateId =
+        selectedDeviceId || (!isRunning && !isStarting ? loadSavedCameraId() : '');
+      const exists = candidateId && selectableDevices.some((d) => d.deviceId === candidateId);
+      selectedDeviceId = exists ? candidateId : '';
+    } else {
+      selectedDeviceId = '';
+    }
+  }
+
+  for (const selectEl of getCameraSelectElements()) {
+    selectEl.textContent = '';
+
+    const defaultOpt = document.createElement('option');
+    defaultOpt.value = '';
+    defaultOpt.textContent = '自動（既定のカメラ）';
+    selectEl.appendChild(defaultOpt);
+
+    if (selectableDevices.length > 0) {
+      selectableDevices.forEach((device, index) => {
+        const opt = document.createElement('option');
+        opt.value = device.deviceId;
+        opt.textContent = device.label || `カメラ ${index + 1}`;
+        selectEl.appendChild(opt);
+      });
+    } else if (hasPermissionlessDevices) {
+      const hintOpt = document.createElement('option');
+      hintOpt.value = '';
+      hintOpt.disabled = true;
+      hintOpt.textContent = 'カメラ一覧は権限許可後に表示されます';
+      selectEl.appendChild(hintOpt);
+    }
+  }
+
+  syncCameraSelectValues();
+}
+
+async function refreshCameraDevices() {
+  const reqId = ++cameraRefreshSeq;
+  const devices = await listVideoInputDevices();
+  if (reqId !== cameraRefreshSeq) return;
+  populateCameraSelects(devices);
+}
+
+function attachTrackEndedListener(stream) {
+  if (!stream || typeof stream.getVideoTracks !== 'function') return;
+  const [videoTrack] = stream.getVideoTracks();
+  if (!videoTrack) return;
+
+  videoTrack.addEventListener(
+    'ended',
+    () => {
+      if (activeStream !== stream || isSwitchingCamera) return;
+      if (isRunning) {
+        stopSession({ preserveError: true });
+        showError(
+          'カメラの接続が切断されました',
+          'カメラが取り外されたか、権限が変更されました。接続を確認して再度開始してください。'
+        );
+      }
+    },
+    { once: true }
+  );
+}
+
+async function switchActiveCamera(targetDeviceId) {
+  if (!isRunning || isStarting || isSwitchingCamera) return;
+  if (!videoEl || !canvasEl || !ctx) return;
+
+  isSwitchingCamera = true;
+
+  if (rafId !== null) {
+    cancelAnimationFrame(rafId);
+    rafId = null;
+  }
+
+  resetBlurTracking();
+  lastDetections = EMPTY_DETECTIONS;
+  lastVideoTime = -1;
+  lastObjectInferenceTime = 0;
+  clearCanvas();
+
+  hideError();
+  updateCameraButtons('loading');
+  syncCameraControlDisabledState();
+  setStatus('切替中', 'loading');
+  showLoading('カメラを切り替えています...');
+
+  const prevStream = activeStream;
+  activeStream = null;
+  stopCamera(prevStream, videoEl);
+
+  try {
+    const newStream = await startCamera(videoEl, { deviceId: targetDeviceId });
+
+    if (!isRunning) {
+      stopCamera(newStream, videoEl);
+      isSwitchingCamera = false;
+      syncCameraControlDisabledState();
+      return;
+    }
+
+    activeStream = newStream;
+    syncCanvasSize();
+    attachTrackEndedListener(newStream);
+
+    resetBlurTracking();
+    lastVideoTime = -1;
+    lastObjectInferenceTime = 0;
+    lastDetections = EMPTY_DETECTIONS;
+    fpsFrameCount = 0;
+    fpsLastUpdateTime = performance.now();
+
+    isSwitchingCamera = false;
+    await refreshCameraDevices();
+
+    hideLoading();
+    setVisible(stagePlaceholderEl, false);
+    setVisible(canvasEl, true);
+    updateCameraButtons('running');
+    syncCameraControlDisabledState();
+    setStatus('計測中', 'running');
+    renderCrowdState();
+
+    rafId = requestAnimationFrame(renderLoop);
+  } catch (err) {
+    console.error('カメラ切替エラー:', err);
+    isSwitchingCamera = false;
+    stopSession({ preserveError: true });
+    const { title, message } = formatCameraError(err);
+    showError(title, message);
+  }
+}
+
+function handleCameraSelectChange(event) {
+  const selectEl = event?.target;
+  if (!selectEl) return;
+
+  if (isStarting || isSwitchingCamera) {
+    syncCameraSelectValues();
+    return;
+  }
+
+  const nextDeviceId = typeof selectEl.value === 'string' ? selectEl.value.trim() : '';
+  if (nextDeviceId === selectedDeviceId) {
+    syncCameraSelectValues();
+    return;
+  }
+
+  selectedDeviceId = nextDeviceId;
+  saveCameraId(selectedDeviceId);
+  syncCameraSelectValues();
+
+  if (isRunning) {
+    void switchActiveCamera(selectedDeviceId);
+  }
+}
+
+function handleRefreshCamerasClick() {
+  if (isStarting || isSwitchingCamera) return;
+  void refreshCameraDevices();
+}
+
+function handleDeviceChange() {
+  if (isSwitchingCamera) return;
+  void refreshCameraDevices();
+}
+
 function stopSession({ preserveError = false } = {}) {
   isRunning = false;
   isStarting = false;
+  isSwitchingCamera = false;
 
   if (rafId !== null) {
     cancelAnimationFrame(rafId);
@@ -2943,6 +3324,7 @@ function stopSession({ preserveError = false } = {}) {
   }
 
   updateCameraButtons('idle');
+  syncCameraControlDisabledState();
   setStatus(preserveError ? 'エラー' : '待機中', preserveError ? 'error' : 'idle');
   renderCrowdState();
 
@@ -2952,7 +3334,7 @@ function stopSession({ preserveError = false } = {}) {
 }
 
 async function startSession() {
-  if (isStarting || isRunning) return;
+  if (isStarting || isRunning || isSwitchingCamera) return;
   if (!videoEl || !canvasEl || !ctx) {
     showError(
       '画面の初期化に失敗しました',
@@ -2964,31 +3346,22 @@ async function startSession() {
   isStarting = true;
   hideError();
   updateCameraButtons('loading');
+  syncCameraControlDisabledState();
   setStatus('起動中', 'loading');
   showLoading('カメラを起動しています...');
 
   let stage = 'camera';
 
   try {
-    activeStream = await startCamera(videoEl);
-    syncCanvasSize();
-
-    const [videoTrack] = activeStream.getVideoTracks();
-    if (videoTrack) {
-      videoTrack.addEventListener(
-        'ended',
-        () => {
-          if (isRunning) {
-            stopSession({ preserveError: true });
-            showError(
-              'カメラの接続が切断されました',
-              'カメラが取り外されたか、権限が変更されました。接続を確認して再度開始してください。'
-            );
-          }
-        },
-        { once: true }
-      );
+    activeStream = await startCamera(videoEl, { deviceId: selectedDeviceId });
+    if (!isStarting) {
+      stopSession();
+      return;
     }
+
+    syncCanvasSize();
+    attachTrackEndedListener(activeStream);
+    await refreshCameraDevices();
 
     if (!detectorsReady) {
       stage = 'model';
@@ -3022,6 +3395,7 @@ async function startSession() {
     setVisible(stagePlaceholderEl, false);
     setVisible(canvasEl, true);
     updateCameraButtons('running');
+    syncCameraControlDisabledState();
     setStatus('計測中', 'running');
     renderCrowdState();
 
@@ -3052,9 +3426,10 @@ function syncBlurControls() {
 }
 
 function handleToggleCamera() {
+  if (isStarting || isSwitchingCamera) return;
   if (isRunning) {
     stopSession();
-  } else if (!isStarting) {
+  } else {
     void startSession();
   }
 }
@@ -3067,13 +3442,31 @@ function initApp() {
   if (fpsIndicatorEl) fpsIndicatorEl.textContent = '-- fps';
   if (lastUpdatedEl) lastUpdatedEl.textContent = '--:--:--';
   updateCameraButtons('idle');
+  syncCameraControlDisabledState();
   setStatus('待機中', 'idle');
   syncBlurControls();
   syncThresholds();
   setViewMode('video');
 
+  selectedDeviceId = loadSavedCameraId();
+  void refreshCameraDevices();
+
   if (btnToggleCameraEl) btnToggleCameraEl.addEventListener('click', handleToggleCamera);
   if (btnToggleCameraCrowdEl) btnToggleCameraCrowdEl.addEventListener('click', handleToggleCamera);
+
+  if (selectCameraVideoEl) selectCameraVideoEl.addEventListener('change', handleCameraSelectChange);
+  if (selectCameraCrowdEl) selectCameraCrowdEl.addEventListener('change', handleCameraSelectChange);
+
+  if (btnRefreshCamerasVideoEl) {
+    btnRefreshCamerasVideoEl.addEventListener('click', handleRefreshCamerasClick);
+  }
+  if (btnRefreshCamerasCrowdEl) {
+    btnRefreshCamerasCrowdEl.addEventListener('click', handleRefreshCamerasClick);
+  }
+
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+    navigator.mediaDevices.addEventListener('devicechange', handleDeviceChange);
+  }
 
   if (btnModeVideoEl) btnModeVideoEl.addEventListener('click', () => setViewMode('video'));
   if (btnModeCrowdEl) btnModeCrowdEl.addEventListener('click', () => setViewMode('crowd'));
@@ -3090,6 +3483,9 @@ function initApp() {
   }
 
   const handleUnload = () => {
+    if (navigator.mediaDevices && typeof navigator.mediaDevices.removeEventListener === 'function') {
+      navigator.mediaDevices.removeEventListener('devicechange', handleDeviceChange);
+    }
     if (rafId !== null) {
       cancelAnimationFrame(rafId);
       rafId = null;
